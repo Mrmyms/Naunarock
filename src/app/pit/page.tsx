@@ -22,6 +22,8 @@ import {
 const SCOUTER_STORAGE_KEY = 'nautilus_4010_scouter_v1';
 const CHUNK_SIZE = 45000;
 const MAX_CHUNKS_PER_REQ = 35;
+const MAX_PHOTO_DIMENSION = 1400;
+const PHOTO_JPEG_QUALITY = 0.78;
 
 const CHASSIS_OPTIONS = ['Mecanum', 'Swerve', 'Tank (6WD/8WD)', 'X-Drive', 'Otro'] as const;
 const INTAKE_OPTIONS = ['Rodillos Compliant', 'Bumper Activo', 'Pinza/Garra', 'Por Gravedad', 'Otro'] as const;
@@ -74,6 +76,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function base64ByteLength(base64: string): number {
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+}
+
 function readFileAsRawBase64(file: File): Promise<{ mimeType: string; base64: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -93,6 +100,61 @@ function readFileAsRawBase64(file: File): Promise<{ mimeType: string; base64: st
     reader.onerror = () => reject(new Error(`Error leyendo ${file.name}`));
     reader.readAsDataURL(file);
   });
+}
+
+async function preparePhotoForUpload(
+  file: File
+): Promise<{ mimeType: string; base64: string; sizeBytes: number; fileName: string }> {
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error(`No se pudo decodificar ${file.name}`));
+        image.src = objectUrl;
+      });
+
+      const srcW = img.naturalWidth || img.width;
+      const srcH = img.naturalHeight || img.height;
+      if (srcW > 0 && srcH > 0) {
+        const scale = Math.min(1, MAX_PHOTO_DIMENSION / Math.max(srcW, srcH));
+        const targetW = Math.max(1, Math.round(srcW * scale));
+        const targetH = Math.max(1, Math.round(srcH * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const dataUrl = canvas.toDataURL('image/jpeg', PHOTO_JPEG_QUALITY);
+          const prefix = 'data:image/jpeg;base64,';
+          if (dataUrl.startsWith(prefix)) {
+            const base64 = dataUrl.slice(prefix.length);
+            const compressedBytes = base64ByteLength(base64);
+            if (compressedBytes > 0 && (file.size === 0 || compressedBytes < file.size)) {
+              const fileName = /\.jpe?g$/i.test(file.name)
+                ? file.name
+                : `${file.name.replace(/\.[^.]+$/, '') || 'photo'}.jpg`;
+              return { mimeType: 'image/jpeg', base64, sizeBytes: compressedBytes, fileName };
+            }
+          }
+        }
+      }
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    // Fallback al archivo original (ej. formatos no soportados por canvas)
+  }
+
+  const raw = await readFileAsRawBase64(file);
+  return {
+    mimeType: raw.mimeType,
+    base64: raw.base64,
+    sizeBytes: file.size || base64ByteLength(raw.base64),
+    fileName: file.name,
+  };
 }
 
 export default function PitScoutingPage() {
@@ -123,7 +185,7 @@ export default function PitScoutingPage() {
   const [driverHours, setDriverHours] = useState<string>('5 - 15 horas');
   const [notes, setNotes] = useState<string>('');
 
-  // Fotos sin comprimir
+  // Fotos optimizadas (compresión JPEG cliente + fallback original)
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const photosRef = useRef<PendingPhoto[]>([]);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -400,8 +462,8 @@ export default function PitScoutingPage() {
 
       for (let i = 0; i < photos.length; i++) {
         const photo = photos[i];
-        setSaveProgress(`Leyendo foto ${i + 1}/${photos.length}...`);
-        const { mimeType, base64 } = await readFileAsRawBase64(photo.file);
+        setSaveProgress(`Optimizando foto ${i + 1}/${photos.length}...`);
+        const { mimeType, base64, sizeBytes, fileName } = await preparePhotoForUpload(photo.file);
 
         const chunks: string[] = [];
         for (let offset = 0; offset < base64.length; offset += CHUNK_SIZE) {
@@ -428,12 +490,12 @@ export default function PitScoutingPage() {
               eventCode: activeEventCode,
               photoId,
               teamNumber: parsedTeam,
-              fileName: photo.file.name,
+              fileName,
               mimeType,
               caption: photo.caption,
               totalParts: chunks.length,
               startPart: startIdx + 1,
-              sizeBytes: photo.file.size,
+              sizeBytes,
               parts: batchParts,
             }),
           });
@@ -1246,7 +1308,7 @@ export default function PitScoutingPage() {
               </div>
             </div>
 
-            {/* 5. FOTOS DEL ROBOT (MÚLTIPLES, SIN COMPRIMIR) */}
+            {/* 5. FOTOS DEL ROBOT (MÚLTIPLES, OPTIMIZADAS) */}
             <div className="open-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
               <span style={{ fontSize: '11px', fontWeight: 800, color: '#EDB824', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
                 E. Fotos del Robot ({photos.length})

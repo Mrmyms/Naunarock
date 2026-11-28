@@ -164,6 +164,9 @@ export async function GET(request: Request) {
       if (titles.includes(targetSheet)) {
         candidateSheets.push(targetSheet);
       }
+      if (titles.includes(PIT_PHOTOS_SHEET_PREFIX) && !candidateSheets.includes(PIT_PHOTOS_SHEET_PREFIX)) {
+        candidateSheets.push(PIT_PHOTOS_SHEET_PREFIX);
+      }
     } else {
       if (titles.includes(PIT_PHOTOS_SHEET_PREFIX)) {
         candidateSheets.push(PIT_PHOTOS_SHEET_PREFIX);

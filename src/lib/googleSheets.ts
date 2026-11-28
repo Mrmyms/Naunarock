@@ -3,7 +3,13 @@ import fs from 'fs';
 import path from 'path';
 
 let credentials: { client_email: string; private_key: string } | null = null;
-const sheetId = process.env.GOOGLE_SHEET_ID || '1e6LXPnQFsIYImBLn3JrOv7h2Bo1il3hIHWJLRFJbWTQ';
+const FROZEN_LEGACY_SHEET_ID = '1e6LXPnQFsIYImBLn3JrOv7h2Bo1il3hIHWJLRFJbWTQ';
+const ACTIVE_DEFAULT_SHEET_ID = '1NpKSIYrjweCCvL2sHsruW16XLvVnop4Ib0AAKUl8mGw';
+const envSheetId = process.env.GOOGLE_SHEET_ID?.trim();
+const sheetId =
+  !envSheetId || envSheetId === FROZEN_LEGACY_SHEET_ID
+    ? ACTIVE_DEFAULT_SHEET_ID
+    : envSheetId;
 
 function getCredentials() {
   if (credentials) return credentials;
