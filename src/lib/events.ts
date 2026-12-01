@@ -1,7 +1,3 @@
-export const MATCH_SHEET_PREFIX = 'Captura_BIOBUZZ';
-export const PIT_SHEET_PREFIX = 'Pit_BIOBUZZ';
-export const PIT_PHOTOS_SHEET_PREFIX = 'Pit_Fotos';
-
 export const DEFAULT_EVENT_KEY = 'DEFAULT';
 export const ALL_EVENTS_KEY = 'ALL';
 
@@ -46,11 +42,13 @@ export interface AvailableSheetEvent {
   isDefault: boolean;
 }
 
+export type AvailableEvent = AvailableSheetEvent;
+
 const RESERVED_DEFAULT_CODES = new Set(['', DEFAULT_EVENT_KEY, 'GENERAL', 'MANUAL', ALL_EVENTS_KEY]);
 
 /**
  * Normaliza un código de evento a [A-Z0-9_-] (máx. 40 caracteres).
- * Devuelve '' para representar la hoja general/legacy sin sufijo.
+ * Devuelve '' para representar el espacio general sin evento específico.
  */
 export function normalizeEventCode(raw?: string | null): string {
   if (!raw) return '';
@@ -70,101 +68,45 @@ export function normalizeEventCode(raw?: string | null): string {
   return cleaned;
 }
 
-export function getMatchSheetName(eventCode?: string | null): string {
+export function formatEventDisplayName(eventCode?: string | null): string {
   const code = normalizeEventCode(eventCode);
-  return code ? `${MATCH_SHEET_PREFIX}_${code}` : MATCH_SHEET_PREFIX;
+  return code || 'General';
 }
 
-export function getPitSheetName(eventCode?: string | null): string {
-  const code = normalizeEventCode(eventCode);
-  return code ? `${PIT_SHEET_PREFIX}_${code}` : PIT_SHEET_PREFIX;
-}
-
-export function getPitPhotosSheetName(eventCode?: string | null): string {
-  const code = normalizeEventCode(eventCode);
-  return code ? `${PIT_PHOTOS_SHEET_PREFIX}_${code}` : PIT_PHOTOS_SHEET_PREFIX;
-}
-
-export function extractEventCodeFromSheetTitle(title: string, prefix: string): string | null {
-  if (title === prefix) return '';
-  const withUnderscore = `${prefix}_`;
-  if (title.startsWith(withUnderscore)) {
-    const code = title.slice(withUnderscore.length).trim();
-    return code ? code : null;
-  }
-  return null;
-}
-
-export function extractAvailableEvents(sheetTitles: string[], prefix: string): AvailableSheetEvent[] {
-  const specific: AvailableSheetEvent[] = [];
+export function buildAvailableEvents(eventCodes: Array<string | null | undefined>): AvailableSheetEvent[] {
   const seen = new Set<string>();
+  const specificCodes: string[] = [];
   let hasDefault = false;
 
-  for (const title of sheetTitles) {
-    const extracted = extractEventCodeFromSheetTitle(title, prefix);
-    if (extracted === null) continue;
-    if (extracted === '') {
+  for (const raw of eventCodes) {
+    const code = normalizeEventCode(raw);
+    if (!code) {
       hasDefault = true;
       continue;
     }
-    if (seen.has(extracted)) continue;
-    seen.add(extracted);
-    specific.push({
-      code: extracted,
-      label: extracted,
-      sheetName: title,
-      isDefault: false,
-    });
-  }
-
-  if (hasDefault) {
-    specific.push({
-      code: '',
-      label: 'General',
-      sheetName: prefix,
-      isDefault: true,
-    });
-  }
-
-  return specific;
-}
-
-export function mergeAvailableEvents(
-  primary: AvailableSheetEvent[],
-  secondary: AvailableSheetEvent[],
-  targetPrefix: string
-): AvailableSheetEvent[] {
-  const specific: AvailableSheetEvent[] = [];
-  const seen = new Set<string>();
-  let hasDefault = false;
-
-  const pushEntry = (ev: AvailableSheetEvent) => {
-    if (ev.isDefault || ev.code === '') {
-      hasDefault = true;
-      return;
+    if (!seen.has(code)) {
+      seen.add(code);
+      specificCodes.push(code);
     }
-    const normalized = normalizeEventCode(ev.code);
-    if (!normalized || seen.has(normalized)) return;
-    seen.add(normalized);
-    specific.push({
-      code: normalized,
-      label: normalized,
-      sheetName: `${targetPrefix}_${normalized}`,
-      isDefault: false,
-    });
-  };
+  }
 
-  primary.forEach(pushEntry);
-  secondary.forEach(pushEntry);
+  specificCodes.sort((a, b) => a.localeCompare(b));
+
+  const result: AvailableSheetEvent[] = specificCodes.map((code) => ({
+    code,
+    label: code,
+    sheetName: code,
+    isDefault: false,
+  }));
 
   if (hasDefault) {
-    specific.push({
+    result.push({
       code: '',
       label: 'General',
-      sheetName: targetPrefix,
+      sheetName: 'General',
       isDefault: true,
     });
   }
 
-  return specific;
+  return result;
 }

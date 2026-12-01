@@ -48,16 +48,20 @@ export function enqueueScoutPayload(
   lastError?: string
 ): QueuedScoutEntry[] {
   const nowIso = new Date().toISOString();
+  const queueId =
+    typeof payload.queueId === 'string' && payload.queueId.trim()
+      ? payload.queueId.trim()
+      : `q_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const capturedAt =
     typeof payload.timestamp === 'string' && payload.timestamp.trim()
       ? payload.timestamp.trim()
       : new Date().toLocaleString('es-MX', { timeZone: 'America/Monterrey' });
 
   const entry: QueuedScoutEntry = {
-    queueId: `q_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    queueId,
     queuedAt: nowIso,
     capturedAt,
-    payload: { ...payload, timestamp: capturedAt },
+    payload: { ...payload, queueId, timestamp: capturedAt },
     attempts: 0,
     ...(lastError ? { lastError } : {}),
   };

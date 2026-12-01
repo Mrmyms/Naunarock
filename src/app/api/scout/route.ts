@@ -1,99 +1,161 @@
 import { NextResponse } from 'next/server';
 import {
-  appendScoutRow,
-  ensureSheetWithHeaders,
-  invalidateEnsuredSheet,
-} from '@/lib/googleSheets';
-import {
-  SCOUT_HEADERS,
-  getMatchSheetName,
-  normalizeEventCode,
-} from '@/lib/events';
+  ensureDatabaseSchema,
+  getSql,
+  normalizeProgram,
+  normalizeSeason,
+} from '@/lib/db';
+import { normalizeEventCode } from '@/lib/events';
 
 export const runtime = 'nodejs';
+
+function clampFlowerOwner(raw: unknown): number | string {
+  if (raw === '' || raw === null || raw === undefined) return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.min(4, Math.round(n))) : String(raw);
+}
 
 export async function POST(request: Request) {
   try {
     const data = await request.json();
 
+    await ensureDatabaseSchema();
+    const sql = getSql();
+
     const eventCode = normalizeEventCode(data?.eventCode ?? data?.event);
-    const sheetName = getMatchSheetName(eventCode);
+    const eventName = typeof data?.eventName === 'string' ? data.eventName.trim() : '';
+    const program = normalizeProgram(data?.program);
+    const season = normalizeSeason(data?.season);
+    const matchLevel =
+      typeof data?.matchLevel === 'string' && data.matchLevel.trim()
+        ? data.matchLevel.trim()
+        : 'Quals';
+    const queueId =
+      typeof data?.queueId === 'string' && data.queueId.trim()
+        ? data.queueId.trim()
+        : null;
 
     const timestamp =
       typeof data.timestamp === 'string' && data.timestamp.trim()
         ? data.timestamp.trim()
         : new Date().toLocaleString('es-MX', { timeZone: 'America/Monterrey' });
 
+    const tags = Array.isArray(data.tags) ? data.tags.filter(Boolean) : [];
     const notesText = data.notes
-      ? `${data.notes} ${data.tags && data.tags.length ? '[' + data.tags.join(', ') + ']' : ''}`.trim()
-      : (data.tags && data.tags.length ? '[' + data.tags.join(', ') + ']' : '');
+      ? `${data.notes} ${tags.length ? '[' + tags.join(', ') + ']' : ''}`.trim()
+      : tags.length
+        ? '[' + tags.join(', ') + ']'
+        : '';
 
-    // Orden cronológico exacto coincidente con Captura_BIOBUZZ!A1:AE1 (31 columnas)
-    const row = [
-      timestamp,                                // A: Timestamp
-      Number(data.match) || 0,                  // B: Match #
-      Number(data.team) || 0,                   // C: Equipo #
-      (data.alliance || 'AZUL').toUpperCase(),  // D: Alianza
-      data.scouter || 'Scouter 4010',           // E: Scouter
-      data.startPos || 'Sin pos.',              // F: Posición Inicio
-      data.autoLeave ? 'SI' : 'NO',             // G: Auto Leave
-      data.autoPark ? 'SI' : 'NO',              // H: Auto Park
-      Number(data.autoHivePollen ?? 0),         // I: Auto Balancín Polen
-      Number(data.autoHiveNectar ?? 0),         // J: Auto Balancín Néctar
-      Number(data.autoFlowerPollen ?? 0),       // K: Auto Flor Polen
-      Number(data.autoFlowerNectar ?? 0),       // L: Auto Flor Néctar
-      Number(data.teleopHivePollen ?? 0),       // M: TeleOp Balancín Polen
-      Number(data.teleopHiveNectar ?? 0),       // N: TeleOp Balancín Néctar
-      (() => {
-        const raw = data.flowerOwner ?? data.flowerOwnership;
-        if (raw === '' || raw === null || raw === undefined) return 0;
-        const n = Number(raw);
-        return Number.isFinite(n) ? Math.max(0, Math.min(4, Math.round(n))) : String(raw);
-      })(),                                                                 // O: Propiedad Flor (0-4)
-      Number(data.flowerPollen ?? 0),           // P: TeleOp Flor Polen
-      Number(data.flowerNectar ?? 0),           // Q: TeleOp Flor Néctar
-      data.bottomNectar ? 'SI' : 'NO',          // R: Bottom Nectar
-      Number(data.gardenElements ?? 0),         // S: Garden Piezas
-      data.gardenDescore ? 'SI' : 'NO',         // T: Defensa Garden
-      data.teleopPark ? 'SI' : 'NO',            // U: Endgame Park
-      data.status || '100% Operativo',          // V: Estatus Robot
-      Number(data.minorFouls ?? 0),             // W: Faltas Menores
-      Number(data.majorFouls ?? 0),             // X: Faltas Graves
-      data.cardStatus || 'Ninguna',             // Y: Tarjetas
-      Number(data.driverRating ?? data.driverSkill ?? 3), // Z: Piloto (1-5)
-      notesText,                                // AA: Notas
-      Number(data.autoScore ?? 0),              // AB: Auto Pts
-      Number(data.teleScore ?? 0),              // AC: TeleOp Pts
-      Number(data.foulsScore ?? 0),             // AD: Faltas Pts
-      Number(data.netScore ?? 0),               // AE: Puntos Netos
-    ];
+    const extraMetrics =
+      data?.metrics && typeof data.metrics === 'object' && !Array.isArray(data.metrics)
+        ? data.metrics
+        : {};
 
-    await ensureSheetWithHeaders(sheetName, SCOUT_HEADERS);
+    const metrics = {
+      ...extraMetrics,
+      autoLeave: Boolean(data.autoLeave),
+      autoPark: Boolean(data.autoPark),
+      autoHivePollen: Number(data.autoHivePollen ?? 0),
+      autoHiveNectar: Number(data.autoHiveNectar ?? 0),
+      autoFlowerPollen: Number(data.autoFlowerPollen ?? 0),
+      autoFlowerNectar: Number(data.autoFlowerNectar ?? 0),
+      teleopHivePollen: Number(data.teleopHivePollen ?? 0),
+      teleopHiveNectar: Number(data.teleopHiveNectar ?? 0),
+      flowerOwner: clampFlowerOwner(data.flowerOwner ?? data.flowerOwnership),
+      flowerPollen: Number(data.flowerPollen ?? 0),
+      flowerNectar: Number(data.flowerNectar ?? 0),
+      bottomNectar: Boolean(data.bottomNectar),
+      gardenElements: Number(data.gardenElements ?? 0),
+      gardenDescore: Boolean(data.gardenDescore),
+      teleopPark: Boolean(data.teleopPark),
+    };
 
-    let result;
-    try {
-      result = await appendScoutRow(sheetName, row);
-    } catch (err: any) {
-      const msg = String(err?.message || '');
-      if (msg.includes('Unable to parse range')) {
-        invalidateEnsuredSheet(sheetName);
-        await ensureSheetWithHeaders(sheetName, SCOUT_HEADERS);
-        result = await appendScoutRow(sheetName, row);
-      } else {
-        throw err;
-      }
-    }
+    const matchNumber = Number(data.match) || 0;
+    const teamNumber = Number(data.team) || 0;
+    const alliance = String(data.alliance || 'AZUL').toUpperCase();
+    const scouter = String(data.scouter || 'Scouter 4010').trim() || 'Scouter 4010';
+    const startPos = String(data.startPos || 'Sin pos.');
+    const robotStatus = String(data.status || '100% Operativo');
+    const minorFouls = Number(data.minorFouls ?? 0);
+    const majorFouls = Number(data.majorFouls ?? 0);
+    const cardStatus = String(data.cardStatus || 'Ninguna');
+    const driverRating = Number(data.driverRating ?? data.driverSkill ?? 3);
+    const autoPts = Number(data.autoScore ?? 0);
+    const teleopPts = Number(data.teleScore ?? 0);
+    const foulPts = Number(data.foulsScore ?? 0);
+    const netPts = Number(data.netScore ?? 0);
+    const metricsJson = JSON.stringify(metrics);
+
+    const rows = await sql`
+      INSERT INTO match_scouting (
+        queue_id,
+        program,
+        season,
+        event_code,
+        event_name,
+        match_level,
+        match_number,
+        team_number,
+        alliance,
+        scouter,
+        start_pos,
+        robot_status,
+        minor_fouls,
+        major_fouls,
+        card_status,
+        driver_rating,
+        notes,
+        auto_pts,
+        teleop_pts,
+        foul_pts,
+        net_pts,
+        metrics,
+        captured_at
+      )
+      VALUES (
+        ${queueId},
+        ${program},
+        ${season},
+        ${eventCode},
+        ${eventName},
+        ${matchLevel},
+        ${matchNumber},
+        ${teamNumber},
+        ${alliance},
+        ${scouter},
+        ${startPos},
+        ${robotStatus},
+        ${minorFouls},
+        ${majorFouls},
+        ${cardStatus},
+        ${driverRating},
+        ${notesText},
+        ${autoPts},
+        ${teleopPts},
+        ${foulPts},
+        ${netPts},
+        ${metricsJson}::jsonb,
+        ${timestamp}
+      )
+      ON CONFLICT (queue_id) DO NOTHING
+      RETURNING id
+    `;
+
+    const insertedId = rows[0]?.id ? Number(rows[0].id) : null;
 
     return NextResponse.json({
       success: true,
+      id: insertedId,
+      duplicate: Boolean(queueId && insertedId === null),
       eventCode,
-      sheetName,
-      updatedRange: result.updates?.updatedRange,
+      program,
+      season,
     });
   } catch (error: any) {
-    console.error('Error al guardar match en Sheets:', error);
+    console.error('Error al guardar match en Neon:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Error al guardar en Google Sheets' },
+      { success: false, error: error.message || 'Error al guardar en la base de datos' },
       { status: 500 }
     );
   }

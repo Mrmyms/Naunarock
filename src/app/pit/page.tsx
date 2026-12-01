@@ -7,8 +7,7 @@ import NautilusNavMenu from '@/components/NautilusNavMenu';
 import {
   AvailableSheetEvent,
   DEFAULT_EVENT_KEY,
-  getPitPhotosSheetName,
-  getPitSheetName,
+  formatEventDisplayName,
 } from '@/lib/events';
 import {
   SavedEventSession,
@@ -20,8 +19,6 @@ import {
 } from '@/lib/eventStore';
 
 const SCOUTER_STORAGE_KEY = 'nautilus_4010_scouter_v1';
-const CHUNK_SIZE = 45000;
-const MAX_CHUNKS_PER_REQ = 35;
 const MAX_PHOTO_DIMENSION = 1400;
 const PHOTO_JPEG_QUALITY = 0.78;
 
@@ -76,35 +73,15 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function base64ByteLength(base64: string): number {
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
-}
-
-function readFileAsRawBase64(file: File): Promise<{ mimeType: string; base64: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      if (commaIdx === -1) {
-        reject(new Error(`No se pudo leer el archivo ${file.name}`));
-        return;
-      }
-      const header = result.slice(0, commaIdx);
-      const mimeMatch = header.match(/^data:([^;]+);base64$/i);
-      const mimeType = file.type || mimeMatch?.[1] || 'application/octet-stream';
-      const base64 = result.slice(commaIdx + 1);
-      resolve({ mimeType, base64 });
-    };
-    reader.onerror = () => reject(new Error(`Error leyendo ${file.name}`));
-    reader.readAsDataURL(file);
+function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
   });
 }
 
 async function preparePhotoForUpload(
   file: File
-): Promise<{ mimeType: string; base64: string; sizeBytes: number; fileName: string }> {
+): Promise<{ blob: Blob; fileName: string; mimeType: string }> {
   try {
     const objectUrl = URL.createObjectURL(file);
     try {
@@ -127,17 +104,12 @@ async function preparePhotoForUpload(
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.drawImage(img, 0, 0, targetW, targetH);
-          const dataUrl = canvas.toDataURL('image/jpeg', PHOTO_JPEG_QUALITY);
-          const prefix = 'data:image/jpeg;base64,';
-          if (dataUrl.startsWith(prefix)) {
-            const base64 = dataUrl.slice(prefix.length);
-            const compressedBytes = base64ByteLength(base64);
-            if (compressedBytes > 0 && (file.size === 0 || compressedBytes < file.size)) {
-              const fileName = /\.jpe?g$/i.test(file.name)
-                ? file.name
-                : `${file.name.replace(/\.[^.]+$/, '') || 'photo'}.jpg`;
-              return { mimeType: 'image/jpeg', base64, sizeBytes: compressedBytes, fileName };
-            }
+          const compressed = await canvasToBlob(canvas, PHOTO_JPEG_QUALITY);
+          if (compressed && compressed.size > 0 && (file.size === 0 || compressed.size < file.size)) {
+            const fileName = /\.jpe?g$/i.test(file.name)
+              ? file.name
+              : `${file.name.replace(/\.[^.]+$/, '') || 'photo'}.jpg`;
+            return { blob: compressed, fileName, mimeType: 'image/jpeg' };
           }
         }
       }
@@ -148,12 +120,10 @@ async function preparePhotoForUpload(
     // Fallback al archivo original (ej. formatos no soportados por canvas)
   }
 
-  const raw = await readFileAsRawBase64(file);
   return {
-    mimeType: raw.mimeType,
-    base64: raw.base64,
-    sizeBytes: file.size || base64ByteLength(raw.base64),
-    fileName: file.name,
+    blob: file,
+    fileName: file.name || 'photo.jpg',
+    mimeType: file.type || 'application/octet-stream',
   };
 }
 
@@ -214,8 +184,10 @@ export default function PitScoutingPage() {
   const savedResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fetchSeqRef = useRef(0);
 
-  const pitSheetName = useMemo(() => getPitSheetName(activeEventCode), [activeEventCode]);
-  const pitPhotosSheetName = useMemo(() => getPitPhotosSheetName(activeEventCode), [activeEventCode]);
+  const activeEventLabel = useMemo(
+    () => formatEventDisplayName(activeEventCode),
+    [activeEventCode]
+  );
 
   const quickEventCodes = useMemo(() => {
     const codes: string[] = [];
@@ -333,14 +305,14 @@ export default function PitScoutingPage() {
       );
       setSavedEvents(nextStore.events);
       setActiveEventCode(nextStore.activeEventCode);
-      showToast(`Evento activo: ${code} (${getPitSheetName(code)})`);
+      showToast(`Evento activo: ${code}`);
       return;
     }
 
     const nextStore = setActiveEventCodeInStore(code);
     setSavedEvents(nextStore.events);
     setActiveEventCode(nextStore.activeEventCode);
-    showToast(`Evento activo: ${nextStore.activeEventCode || 'General'} (${getPitSheetName(nextStore.activeEventCode)})`);
+    showToast(`Evento activo: ${formatEventDisplayName(nextStore.activeEventCode)}`);
   };
 
   const handleAddOrUpdateEvent = (session: SavedEventSession) => {
@@ -463,53 +435,32 @@ export default function PitScoutingPage() {
       for (let i = 0; i < photos.length; i++) {
         const photo = photos[i];
         setSaveProgress(`Optimizando foto ${i + 1}/${photos.length}...`);
-        const { mimeType, base64, sizeBytes, fileName } = await preparePhotoForUpload(photo.file);
-
-        const chunks: string[] = [];
-        for (let offset = 0; offset < base64.length; offset += CHUNK_SIZE) {
-          chunks.push(base64.slice(offset, offset + CHUNK_SIZE));
-        }
-
+        const { blob, fileName, mimeType } = await preparePhotoForUpload(photo.file);
         const photoId = `pit_${parsedTeam}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        const totalBatches = Math.ceil(chunks.length / MAX_CHUNKS_PER_REQ);
 
-        for (let batchIdx = 0; batchIdx < totalBatches; batchIdx++) {
-          const startIdx = batchIdx * MAX_CHUNKS_PER_REQ;
-          const batchParts = chunks.slice(startIdx, startIdx + MAX_CHUNKS_PER_REQ);
+        setSaveProgress(`Subiendo foto ${i + 1}/${photos.length}...`);
+        const formData = new FormData();
+        formData.append('file', blob, fileName);
+        formData.append('photoId', photoId);
+        formData.append('eventCode', activeEventCode);
+        formData.append('teamNumber', String(parsedTeam));
+        formData.append('caption', photo.caption);
+        formData.append('mimeType', mimeType);
 
-          setSaveProgress(
-            totalBatches > 1
-              ? `Subiendo foto ${i + 1}/${photos.length} (parte ${batchIdx + 1}/${totalBatches})...`
-              : `Subiendo foto ${i + 1}/${photos.length}...`
-          );
+        const photoRes = await fetch('/api/pit/photo', {
+          method: 'POST',
+          body: formData,
+        });
 
-          const photoRes = await fetch('/api/pit/photo', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              eventCode: activeEventCode,
-              photoId,
-              teamNumber: parsedTeam,
-              fileName,
-              mimeType,
-              caption: photo.caption,
-              totalParts: chunks.length,
-              startPart: startIdx + 1,
-              sizeBytes,
-              parts: batchParts,
-            }),
-          });
-
-          const photoJson = await photoRes.json();
-          if (!photoRes.ok || !photoJson.success) {
-            throw new Error(photoJson.error || `Error subiendo foto ${i + 1}`);
-          }
+        const photoJson = await photoRes.json();
+        if (!photoRes.ok || !photoJson.success) {
+          throw new Error(photoJson.error || `Error subiendo foto ${i + 1}`);
         }
 
         uploadedPhotoIds.push(photoId);
       }
 
-      setSaveProgress(`Guardando ficha en ${pitSheetName}...`);
+      setSaveProgress(`Guardando ficha (${activeEventLabel})...`);
 
       const resolvedHiveMech =
         hiveMech === 'Shooter'
@@ -638,7 +589,7 @@ export default function PitScoutingPage() {
             PIT SCOUTING
           </h1>
           <span className="mono-tabular" style={{ fontSize: '11px', color: '#EDB824', fontWeight: 700, textTransform: 'uppercase' }}>
-            BIOBUZZ • {pitSheetName} &amp; {pitPhotosSheetName}
+            BIOBUZZ • Base de Datos ({activeEventLabel})
           </span>
         </div>
         {photos.length > 0 && !showRecords && (
@@ -745,7 +696,9 @@ export default function PitScoutingPage() {
                 fontWeight: 600,
               }}
             >
-              {loadingEntries ? `Consultando ${pitSheetName}...` : `Aún no hay registros en ${pitSheetName}.`}
+              {loadingEntries
+                ? `Consultando registros (${activeEventLabel})...`
+                : `Aún no hay registros para ${activeEventLabel}.`}
             </div>
           ) : (
             <div className="glass-list">
@@ -1546,7 +1499,6 @@ export default function PitScoutingPage() {
         onClose={() => setShowEventModal(false)}
         savedEvents={savedEvents}
         activeEventCode={activeEventCode}
-        sheetPreviewPrefix="Pit_BIOBUZZ"
         showStationLock={false}
         availableSheetEvents={availableSheetEvents}
         onSelectEvent={handleSelectEvent}

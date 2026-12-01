@@ -1,88 +1,132 @@
 import { NextResponse } from 'next/server';
 import {
-  batchGetSheetRanges,
-  formatSheetRange,
-  getSheetRows,
-  listSheetTitles,
-} from '@/lib/googleSheets';
+  ensureDatabaseSchema,
+  getSql,
+  normalizeProgram,
+  normalizeSeason,
+} from '@/lib/db';
 import {
   ALL_EVENTS_KEY,
   DEFAULT_EVENT_KEY,
-  MATCH_SHEET_PREFIX,
-  PIT_SHEET_PREFIX,
-  extractAvailableEvents,
-  getMatchSheetName,
-  mergeAvailableEvents,
+  buildAvailableEvents,
   normalizeEventCode,
 } from '@/lib/events';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function mapRowsToMatches(rows: any[][], eventCode: string, sheetName: string, startId: number) {
-  if (!rows || rows.length <= 1) return [];
-  const headers = rows[0];
-  const dataRows = rows.slice(1);
+function mapDbRowToMatch(row: Record<string, any>) {
+  const m = (row.metrics && typeof row.metrics === 'object' ? row.metrics : {}) as Record<
+    string,
+    any
+  >;
 
-  return dataRows
-    .filter((r) => r.some((cell) => String(cell ?? '').trim() !== ''))
-    .map((r, idx) => {
-      const obj: Record<string, any> = {
-        id: startId + idx,
-        _eventCode: eventCode,
-        _sheetName: sheetName,
-      };
-      headers.forEach((h: string, colIdx: number) => {
-        obj[h] = r[colIdx] ?? '';
-      });
-      return obj;
-    });
+  return {
+    id: Number(row.id),
+    _eventCode: String(row.event_code ?? ''),
+    program: String(row.program ?? 'FTC'),
+    season: Number(row.season ?? 2026),
+    Timestamp: String(row.captured_at || row.created_at || ''),
+    MATCH: Number(row.match_number ?? 0),
+    EQUIPO: Number(row.team_number ?? 0),
+    ALIANZA: String(row.alliance ?? 'AZUL'),
+    SCOUT: String(row.scouter ?? ''),
+    'POSICIÓN INICIAL': String(row.start_pos ?? 'Sin pos.'),
+    'AUTO LEAVE': m.autoLeave ? 'SI' : 'NO',
+    'AUTO PARK': m.autoPark ? 'SI' : 'NO',
+    'AUTO HIVE POLLEN': Number(m.autoHivePollen ?? 0),
+    'AUTO HIVE NÉCTAR': Number(m.autoHiveNectar ?? 0),
+    'AUTO FLOR POLLEN': Number(m.autoFlowerPollen ?? 0),
+    'AUTO FLOR NÉCTAR': Number(m.autoFlowerNectar ?? 0),
+    'TELE HIVE POLLEN': Number(m.teleopHivePollen ?? 0),
+    'TELE HIVE NÉCTAR': Number(m.teleopHiveNectar ?? 0),
+    'PROPIEDAD FLOR': m.flowerOwner ?? 0,
+    'TELE FLOR POLLEN': Number(m.flowerPollen ?? 0),
+    'TELE FLOR NÉCTAR': Number(m.flowerNectar ?? 0),
+    'BOTTOM NÉCTAR': m.bottomNectar ? 'SI' : 'NO',
+    'GARDEN PIEZAS': Number(m.gardenElements ?? 0),
+    'DEFENSA GARDEN': m.gardenDescore ? 'SI' : 'NO',
+    'ENDGAME PARK': m.teleopPark ? 'SI' : 'NO',
+    'ESTATUS ROBOT': String(row.robot_status ?? '100% Operativo'),
+    'FALTAS MENORES': Number(row.minor_fouls ?? 0),
+    'FALTAS GRAVES': Number(row.major_fouls ?? 0),
+    TARJETAS: String(row.card_status ?? 'Ninguna'),
+    PILOTO: Number(row.driver_rating ?? 3),
+    NOTAS: String(row.notes ?? ''),
+    'Auto Pts': Number(row.auto_pts ?? 0),
+    'TeleOp Pts': Number(row.teleop_pts ?? 0),
+    'Faltas Pts': Number(row.foul_pts ?? 0),
+    'Puntos Netos': Number(row.net_pts ?? 0),
+    metrics: m,
+  };
 }
 
 export async function GET(request: Request) {
   try {
+    await ensureDatabaseSchema();
+    const sql = getSql();
+
     const { searchParams } = new URL(request.url);
     const listOnly = searchParams.get('listOnly') === '1';
     const rawEvent = searchParams.get('event')?.trim();
-    const titles = await listSheetTitles();
-    const availableEvents = extractAvailableEvents(titles, MATCH_SHEET_PREFIX);
+
+    const rawProgram = searchParams.get('program')?.trim();
+    const programFilter =
+      rawProgram && rawProgram.toUpperCase() === ALL_EVENTS_KEY
+        ? null
+        : rawProgram
+          ? normalizeProgram(rawProgram)
+          : 'FTC';
+
+    const rawSeason = searchParams.get('season')?.trim();
+    const seasonFilter =
+      rawSeason && rawSeason.toUpperCase() === ALL_EVENTS_KEY
+        ? null
+        : rawSeason
+          ? normalizeSeason(rawSeason)
+          : 2026;
+
+    const eventCodeRows = listOnly
+      ? await sql`
+          SELECT DISTINCT event_code FROM match_scouting
+          WHERE (${programFilter}::text IS NULL OR program = ${programFilter})
+            AND (${seasonFilter}::int IS NULL OR season = ${seasonFilter})
+          UNION
+          SELECT DISTINCT event_code FROM pit_scouting
+          WHERE (${programFilter}::text IS NULL OR program = ${programFilter})
+            AND (${seasonFilter}::int IS NULL OR season = ${seasonFilter})
+        `
+      : await sql`
+          SELECT DISTINCT event_code FROM match_scouting
+          WHERE (${programFilter}::text IS NULL OR program = ${programFilter})
+            AND (${seasonFilter}::int IS NULL OR season = ${seasonFilter})
+        `;
+
+    const availableEvents = buildAvailableEvents(
+      eventCodeRows.map((r) => String(r.event_code ?? ''))
+    );
 
     if (listOnly) {
-      const pitEvents = extractAvailableEvents(titles, PIT_SHEET_PREFIX);
       return NextResponse.json({
         success: true,
-        availableEvents: mergeAvailableEvents(availableEvents, pitEvents, MATCH_SHEET_PREFIX),
+        availableEvents,
       });
     }
 
     if (rawEvent && rawEvent.toUpperCase() === ALL_EVENTS_KEY) {
-      if (availableEvents.length === 0) {
-        return NextResponse.json({
-          success: true,
-          eventCode: ALL_EVENTS_KEY,
-          sheetName: ALL_EVENTS_KEY,
-          availableEvents: [],
-          count: 0,
-          matches: [],
-        });
-      }
+      const rows = await sql`
+        SELECT *
+        FROM match_scouting
+        WHERE (${programFilter}::text IS NULL OR program = ${programFilter})
+          AND (${seasonFilter}::int IS NULL OR season = ${seasonFilter})
+        ORDER BY created_at ASC, id ASC
+      `;
 
-      const ranges = availableEvents.map((ev) => formatSheetRange(ev.sheetName, 'A1:AE'));
-      const valueRanges = await batchGetSheetRanges(ranges);
-
-      const matches: Record<string, any>[] = [];
-      let nextId = 1;
-      availableEvents.forEach((ev, idx) => {
-        const rows = valueRanges[idx]?.values || [];
-        const mapped = mapRowsToMatches(rows, ev.code, ev.sheetName, nextId);
-        nextId += mapped.length;
-        matches.push(...mapped);
-      });
+      const matches = rows.map(mapDbRowToMatch);
 
       return NextResponse.json({
         success: true,
         eventCode: ALL_EVENTS_KEY,
-        sheetName: ALL_EVENTS_KEY,
         availableEvents,
         count: matches.length,
         matches,
@@ -90,45 +134,37 @@ export async function GET(request: Request) {
     }
 
     let requestedCode = '';
-    let targetSheet = MATCH_SHEET_PREFIX;
-
     if (rawEvent !== undefined) {
-      requestedCode = rawEvent.toUpperCase() === DEFAULT_EVENT_KEY ? '' : normalizeEventCode(rawEvent);
-      targetSheet = getMatchSheetName(requestedCode);
-    } else if (titles.includes(MATCH_SHEET_PREFIX)) {
+      requestedCode =
+        rawEvent.toUpperCase() === DEFAULT_EVENT_KEY ? '' : normalizeEventCode(rawEvent);
+    } else if (availableEvents.some((ev) => ev.isDefault)) {
       requestedCode = '';
-      targetSheet = MATCH_SHEET_PREFIX;
     } else if (availableEvents.length > 0) {
       requestedCode = availableEvents[0].code;
-      targetSheet = availableEvents[0].sheetName;
     }
 
-    if (!titles.includes(targetSheet)) {
-      return NextResponse.json({
-        success: true,
-        eventCode: requestedCode,
-        sheetName: targetSheet,
-        availableEvents,
-        count: 0,
-        matches: [],
-      });
-    }
+    const rows = await sql`
+      SELECT *
+      FROM match_scouting
+      WHERE (${programFilter}::text IS NULL OR program = ${programFilter})
+        AND (${seasonFilter}::int IS NULL OR season = ${seasonFilter})
+        AND event_code = ${requestedCode}
+      ORDER BY created_at ASC, id ASC
+    `;
 
-    const rows = await getSheetRows(targetSheet, 'A1:AE');
-    const matches = mapRowsToMatches(rows, requestedCode, targetSheet, 1);
+    const matches = rows.map(mapDbRowToMatch);
 
     return NextResponse.json({
       success: true,
       eventCode: requestedCode,
-      sheetName: targetSheet,
       availableEvents,
       count: matches.length,
       matches,
     });
   } catch (error: any) {
-    console.error('Error al leer datos de Sheets:', error);
+    console.error('Error al leer datos de Neon:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Error al leer de Google Sheets' },
+      { success: false, error: error.message || 'Error al leer de la base de datos' },
       { status: 500 }
     );
   }

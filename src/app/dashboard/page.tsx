@@ -6,7 +6,7 @@ import {
   ALL_EVENTS_KEY,
   AvailableSheetEvent,
   DEFAULT_EVENT_KEY,
-  getMatchSheetName,
+  formatEventDisplayName,
 } from '@/lib/events';
 import { readEventCodeFromUrl, readEventStore } from '@/lib/eventStore';
 
@@ -17,7 +17,7 @@ export default function DashboardPage() {
   const [selectedEvent, setSelectedEvent] = useState<string | null>(null);
   const [availableEvents, setAvailableEvents] = useState<AvailableSheetEvent[]>([]);
   const [localEventCodes, setLocalEventCodes] = useState<string[]>([]);
-  const [activeSheetName, setActiveSheetName] = useState<string>('Captura_BIOBUZZ');
+  const [activeEventLabel, setActiveEventLabel] = useState<string>('General');
 
   const fetchSeqRef = useRef(0);
 
@@ -41,11 +41,9 @@ export default function DashboardPage() {
       if (Array.isArray(data.availableEvents)) {
         setAvailableEvents(data.availableEvents);
       }
-      if (typeof data.sheetName === 'string') {
-        setActiveSheetName(data.sheetName);
-      }
       if (targetEvent === null && typeof data.eventCode === 'string') {
         setSelectedEvent(data.eventCode);
+        setActiveEventLabel(formatEventDisplayName(data.eventCode));
       }
     } catch (err: any) {
       if (seq !== fetchSeqRef.current) return;
@@ -66,7 +64,7 @@ export default function DashboardPage() {
 
     if (initialCode) {
       setSelectedEvent(initialCode);
-      setActiveSheetName(getMatchSheetName(initialCode));
+      setActiveEventLabel(formatEventDisplayName(initialCode));
       void fetchMatches(initialCode);
     } else {
       void fetchMatches(null);
@@ -101,7 +99,7 @@ export default function DashboardPage() {
 
   const handleSelectEventFilter = (code: string) => {
     setSelectedEvent(code);
-    setActiveSheetName(code === ALL_EVENTS_KEY ? 'Todos los eventos' : getMatchSheetName(code));
+    setActiveEventLabel(code === ALL_EVENTS_KEY ? 'Todos los eventos' : formatEventDisplayName(code));
     void fetchMatches(code);
   };
 
@@ -165,7 +163,7 @@ export default function DashboardPage() {
   const subtitleLabel =
     selectedEvent === ALL_EVENTS_KEY
       ? 'Todos los eventos'
-      : activeSheetName;
+      : activeEventLabel;
 
   return (
     <>
@@ -203,7 +201,7 @@ export default function DashboardPage() {
           TELEMETRÍA EN VIVO
         </h1>
         <span className="mono-tabular" style={{ fontSize: '11px', color: '#EDB824', fontWeight: 700, textTransform: 'uppercase' }}>
-          Nautilus 4010 • Google Sheets ({subtitleLabel})
+          Nautilus 4010 • Neon Postgres ({subtitleLabel})
         </span>
       </div>
 
@@ -349,7 +347,7 @@ export default function DashboardPage() {
                 }}
               >
                 {loading
-                  ? 'Consultando registros en Google Sheets...'
+                  ? 'Consultando registros en Neon Postgres...'
                   : 'Sin registros para este evento. Completa un formulario en Match Scouting.'}
               </div>
             ) : (

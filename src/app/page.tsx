@@ -7,7 +7,7 @@ import BiobuzzFieldSelector, {
 } from '@/components/BiobuzzFieldSelector';
 import NautilusNavMenu from '@/components/NautilusNavMenu';
 import EventManagerModal from '@/components/EventManagerModal';
-import { AvailableSheetEvent, getMatchSheetName } from '@/lib/events';
+import { AvailableSheetEvent, formatEventDisplayName } from '@/lib/events';
 import {
   SavedEventSession,
   StationLock,
@@ -165,7 +165,10 @@ export default function MatchScoutingPage() {
   );
   const scheduleMatches = activeEvent?.matches ?? [];
   const lockedStation: StationLock = activeEvent?.lockedStation ?? 'none';
-  const activeSheetName = useMemo(() => getMatchSheetName(activeEventCode), [activeEventCode]);
+  const activeEventLabel = useMemo(
+    () => formatEventDisplayName(activeEventCode),
+    [activeEventCode]
+  );
 
   // AUTO (30s)
   const [startPos, setStartPos] = useState<string>('');
@@ -396,7 +399,7 @@ export default function MatchScoutingPage() {
     setActiveEventCode(nextStore.activeEventCode);
     const chosen = nextStore.events.find((ev) => ev.code === nextStore.activeEventCode);
     setMatch(chosen?.lastMatchNum || 1);
-    showToast(`Evento activo: ${nextStore.activeEventCode || 'General'} (${getMatchSheetName(nextStore.activeEventCode)})`);
+    showToast(`Evento activo: ${formatEventDisplayName(nextStore.activeEventCode)}`);
   };
 
   const handleAddOrUpdateEvent = (session: SavedEventSession) => {
@@ -473,8 +476,10 @@ export default function MatchScoutingPage() {
       return;
     }
 
+    const queueId = `q_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const captureTimestamp = new Date().toLocaleString('es-MX', { timeZone: 'America/Monterrey' });
     const payload = {
+      queueId,
       timestamp: captureTimestamp,
       eventCode: activeEventCode,
       eventName: activeEvent?.name || '',
@@ -790,7 +795,7 @@ export default function MatchScoutingPage() {
               whiteSpace: 'nowrap',
             }}
           >
-            → {activeSheetName}
+            → {activeEventLabel}
           </span>
         </div>
       ) : activeEvent ? (
@@ -811,7 +816,7 @@ export default function MatchScoutingPage() {
             {activeEvent.name}
           </span>
           <span style={{ color: '#EDB824', fontWeight: 700, flexShrink: 0 }}>
-            Hoja: {activeSheetName}
+            Evento: {activeEventLabel}
           </span>
         </div>
       ) : null}
@@ -1459,7 +1464,6 @@ export default function MatchScoutingPage() {
         onClose={() => setShowEventModal(false)}
         savedEvents={savedEvents}
         activeEventCode={activeEventCode}
-        sheetPreviewPrefix="Captura_BIOBUZZ"
         showStationLock={true}
         lockedStation={lockedStation}
         availableSheetEvents={availableSheetEvents}

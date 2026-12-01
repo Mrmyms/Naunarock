@@ -9,7 +9,6 @@ interface EventManagerModalProps {
   onClose: () => void;
   savedEvents: SavedEventSession[];
   activeEventCode: string;
-  sheetPreviewPrefix: 'Captura_BIOBUZZ' | 'Pit_BIOBUZZ';
   showStationLock?: boolean;
   lockedStation?: StationLock;
   availableSheetEvents?: AvailableSheetEvent[];
@@ -40,7 +39,6 @@ export default function EventManagerModal({
   onClose,
   savedEvents,
   activeEventCode,
-  sheetPreviewPrefix,
   showStationLock = false,
   lockedStation = 'none',
   availableSheetEvents = [],
@@ -179,7 +177,7 @@ export default function EventManagerModal({
 
       onAddOrUpdateEvent(session);
       onClose();
-      onToast?.(`${code}: ${loadedMatches.length} partidos listos (${sheetPreviewPrefix}_${code})`);
+      onToast?.(`${code}: ${loadedMatches.length} partidos listos`);
     } catch (err: any) {
       onToast?.(err.message || 'Error cargando evento');
     } finally {
@@ -215,7 +213,7 @@ export default function EventManagerModal({
 
     onAddOrUpdateEvent(session);
     onClose();
-    onToast?.(`Evento ${cleanCode} agregado → ${sheetPreviewPrefix}_${cleanCode}`);
+    onToast?.(`Evento ${cleanCode} agregado`);
   };
 
   return (
@@ -263,7 +261,7 @@ export default function EventManagerModal({
               Eventos Simultáneos
             </div>
             <div style={{ fontSize: '11px', color: 'var(--nautilus-gray)' }}>
-              Cada evento guarda en su propia hoja ({sheetPreviewPrefix}_CODIGO)
+              Cada evento se guarda separado por código en Neon Postgres
             </div>
           </div>
           <button
@@ -300,7 +298,7 @@ export default function EventManagerModal({
                 cursor: 'pointer',
               }}
             >
-              General ({sheetPreviewPrefix})
+              General
             </button>
           </div>
 
@@ -316,7 +314,7 @@ export default function EventManagerModal({
               }}
             >
               Sin eventos específicos cargados. Actualmente se guarda en{' '}
-              <strong style={{ color: '#EDB824' }}>{sheetPreviewPrefix}</strong>. Agrega 1 o más eventos abajo para separarlos en hojas distintas.
+              <strong style={{ color: '#EDB824' }}>General</strong>. Agrega 1 o más eventos abajo para separarlos por evento.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -380,7 +378,7 @@ export default function EventManagerModal({
                         {ev.name}
                       </div>
                       <div className="mono-tabular" style={{ fontSize: '10px', color: 'var(--nautilus-gray)', marginTop: '2px' }}>
-                        Hoja: {sheetPreviewPrefix}_{ev.code}
+                        Evento: {ev.code}
                         {ev.matches.length > 0 ? ` • ${ev.matches.length} matches` : ''}
                       </div>
                     </button>
@@ -409,11 +407,11 @@ export default function EventManagerModal({
           )}
         </div>
 
-        {/* 2. Eventos detectados en Google Sheets (para unirse con 1 toque) */}
+        {/* 2. Eventos detectados en base de datos (para unirse con 1 toque) */}
         {unjoinedSheetEvents.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--nautilus-gray)', textTransform: 'uppercase' }}>
-              Detectados en Google Sheets
+              Detectados en base de datos
             </span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {unjoinedSheetEvents.map((ev) => (
