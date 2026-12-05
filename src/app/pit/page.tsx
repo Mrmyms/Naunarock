@@ -3,7 +3,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import BiobuzzFieldSelector from '@/components/BiobuzzFieldSelector';
 import EventManagerModal from '@/components/EventManagerModal';
+import FrcRebuiltPitForm from '@/components/FrcRebuiltPitForm';
 import NautilusNavMenu from '@/components/NautilusNavMenu';
+import { PROGRAM_CHANGE_EVENT, ProgramType, readStoredProgram } from '@/lib/games';
 import {
   AvailableSheetEvent,
   DEFAULT_EVENT_KEY,
@@ -175,6 +177,7 @@ export default function PitScoutingPage() {
   const [showEventModal, setShowEventModal] = useState(false);
   const [storeReady, setStoreReady] = useState(false);
 
+  const [program, setProgram] = useState<ProgramType>('FTC');
   const [showRecords, setShowRecords] = useState(false);
   const [savedEntries, setSavedEntries] = useState<SavedPitEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(false);
@@ -212,6 +215,14 @@ export default function PitScoutingPage() {
   }, [photos]);
 
   useEffect(() => {
+    setProgram(readStoredProgram());
+    const handleProgramChange = (e: Event) => {
+      const next = (e as CustomEvent<ProgramType>).detail;
+      if (next === 'FTC' || next === 'FRC') {
+        setProgram(next);
+      }
+    };
+    window.addEventListener(PROGRAM_CHANGE_EVENT, handleProgramChange);
     try {
       let store = readEventStore();
       const urlCode = readEventCodeFromUrl();
@@ -247,6 +258,7 @@ export default function PitScoutingPage() {
     }
 
     return () => {
+      window.removeEventListener(PROGRAM_CHANGE_EVENT, handleProgramChange);
       if (savedResetTimerRef.current) clearTimeout(savedResetTimerRef.current);
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     };
@@ -667,6 +679,13 @@ export default function PitScoutingPage() {
         </div>
       )}
 
+      {program === 'FRC' ? (
+        <FrcRebuiltPitForm
+          activeEventCode={activeEventCode}
+          activeEventLabel={activeEventLabel}
+        />
+      ) : (
+        <>
       {/* ================= VISTA DE REGISTROS GUARDADOS ================= */}
       {showRecords ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -1557,6 +1576,8 @@ export default function PitScoutingPage() {
             }}
           />
         </div>
+      )}
+        </>
       )}
     </>
   );

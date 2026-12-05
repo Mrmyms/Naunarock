@@ -23,6 +23,42 @@ function mapDbRowToPitEntry(row: Record<string, any>) {
   const photoIds = Array.isArray(row.photo_ids)
     ? row.photo_ids.map((id) => String(id ?? '').trim()).filter(Boolean)
     : [];
+  const program = String(row.program ?? 'FTC').toUpperCase();
+
+  if (program === 'FRC') {
+    return {
+      id: Number(row.id),
+      _eventCode: String(row.event_code ?? ''),
+      program: 'FRC',
+      season: Number(row.season ?? 2026),
+      Timestamp: String(row.captured_at || row.created_at || ''),
+      EQUIPO: Number(row.team_number ?? 0),
+      NOMBRE_EQUIPO: String(row.team_name ?? ''),
+      SCOUT: String(row.scouter ?? ''),
+      CHASIS: String(row.chassis_type ?? ''),
+      PESO_LB: row.weight_lb !== null && row.weight_lb !== undefined ? Number(row.weight_lb) : '',
+      PASA_TRENCH: Boolean(specs.passesTrench),
+      CABLEADO: String(specs.wiringQuality ?? ''),
+      INTAKE: String(specs.intakeType ?? ''),
+      CAPACIDAD: String(specs.fuelCapacity ?? specs.capacity ?? ''),
+      SHOOTER: String(specs.shooterMech ?? ''),
+      GLOTON: Boolean(specs.isGloton),
+      CLIMB_MAX: String(specs.maxClimbLevel ?? 'NONE'),
+      CLIMB_TIEMPO: String(specs.climbTime ?? ''),
+      ZONAS_AUTO: Array.isArray(specs.autoZones) ? specs.autoZones.join(', ') : String(specs.autoZones ?? ''),
+      AUTO_NVL1: Boolean(specs.autoNvl1),
+      AUTO_MEDIA_CANCHA: Boolean(specs.autoCrossMidfield),
+      SENSORES_VISION: Array.isArray(specs.sensorsVision)
+        ? specs.sensorsVision.join(', ')
+        : String(specs.sensorsVision ?? ''),
+      HORAS_DRIVER: String(row.driver_hours ?? ''),
+      ROL_PREFERIDO: String(row.preferred_role ?? ''),
+      NOTAS: String(row.notes ?? ''),
+      FOTOS_COUNT: photoIds.length,
+      photoIds,
+      specs,
+    };
+  }
 
   return {
     id: Number(row.id),
@@ -185,21 +221,40 @@ export async function POST(request: Request) {
         ? data.specs
         : {};
 
-    const specs = {
-      ...extraSpecs,
-      intakeType: String(data.intakeType || ''),
-      capacity: String(data.capacity || ''),
-      hiveMech: String(data.hiveMech || ''),
-      flowerMech: String(data.flowerMech || ''),
-      autoRoutines: Array.isArray(data.autoRoutines)
-        ? data.autoRoutines
-        : String(data.autoRoutines || ''),
-      autoSide: String(data.autoSide || ''),
-      sensorsVision: Array.isArray(data.sensorsVision)
-        ? data.sensorsVision
-        : String(data.sensorsVision || ''),
-      claimedAutoPoints: Number(data.claimedAutoPoints ?? 0) || 0,
-    };
+    const specs =
+      program === 'FRC'
+        ? {
+            ...extraSpecs,
+            passesTrench: Boolean(data.passesTrench),
+            wiringQuality: String(data.wiringQuality || ''),
+            intakeType: String(data.intakeType || ''),
+            fuelCapacity: String(data.fuelCapacity || data.capacity || ''),
+            shooterMech: String(data.shooterMech || ''),
+            isGloton: Boolean(data.isGloton),
+            maxClimbLevel: String(data.maxClimbLevel || 'NONE').toUpperCase(),
+            climbTime: String(data.climbTime || ''),
+            autoZones: Array.isArray(data.autoZones) ? data.autoZones : [],
+            autoNvl1: Boolean(data.autoNvl1),
+            autoCrossMidfield: Boolean(data.autoCrossMidfield),
+            sensorsVision: Array.isArray(data.sensorsVision)
+              ? data.sensorsVision
+              : String(data.sensorsVision || ''),
+          }
+        : {
+            ...extraSpecs,
+            intakeType: String(data.intakeType || ''),
+            capacity: String(data.capacity || ''),
+            hiveMech: String(data.hiveMech || ''),
+            flowerMech: String(data.flowerMech || ''),
+            autoRoutines: Array.isArray(data.autoRoutines)
+              ? data.autoRoutines
+              : String(data.autoRoutines || ''),
+            autoSide: String(data.autoSide || ''),
+            sensorsVision: Array.isArray(data.sensorsVision)
+              ? data.sensorsVision
+              : String(data.sensorsVision || ''),
+            claimedAutoPoints: Number(data.claimedAutoPoints ?? 0) || 0,
+          };
 
     const teamName = String(data.teamName || '').trim();
     const scouter = String(data.scouter || 'Scouter 4010').trim() || 'Scouter 4010';
