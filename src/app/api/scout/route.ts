@@ -52,24 +52,39 @@ export async function POST(request: Request) {
         ? data.metrics
         : {};
 
-    const metrics = {
-      ...extraMetrics,
-      autoLeave: Boolean(data.autoLeave),
-      autoPark: Boolean(data.autoPark),
-      autoHivePollen: Number(data.autoHivePollen ?? 0),
-      autoHiveNectar: Number(data.autoHiveNectar ?? 0),
-      autoFlowerPollen: Number(data.autoFlowerPollen ?? 0),
-      autoFlowerNectar: Number(data.autoFlowerNectar ?? 0),
-      teleopHivePollen: Number(data.teleopHivePollen ?? 0),
-      teleopHiveNectar: Number(data.teleopHiveNectar ?? 0),
-      flowerOwner: clampFlowerOwner(data.flowerOwner ?? data.flowerOwnership),
-      flowerPollen: Number(data.flowerPollen ?? 0),
-      flowerNectar: Number(data.flowerNectar ?? 0),
-      bottomNectar: Boolean(data.bottomNectar),
-      gardenElements: Number(data.gardenElements ?? 0),
-      gardenDescore: Boolean(data.gardenDescore),
-      teleopPark: Boolean(data.teleopPark),
-    };
+    const metrics =
+      program === 'FRC'
+        ? {
+            ...extraMetrics,
+            scouterEmail: String(data.scouterEmail ?? '').trim(),
+            autoMove: Boolean(data.autoMove),
+            crossMidfield: Boolean(data.crossMidfield),
+            autoNvl1: Boolean(data.autoNvl1),
+            gloton: Boolean(data.gloton),
+            shooter: Boolean(data.shooter),
+            endgameLevel: String(data.endgameLevel || 'NONE').toUpperCase(),
+            humanFuel: Number(data.humanFuel ?? 0),
+            allianceAutoScore: Number(data.allianceAutoScore ?? data.autoScore ?? 0),
+            allianceTeleScore: Number(data.allianceTeleScore ?? data.teleScore ?? 0),
+          }
+        : {
+            ...extraMetrics,
+            autoLeave: Boolean(data.autoLeave),
+            autoPark: Boolean(data.autoPark),
+            autoHivePollen: Number(data.autoHivePollen ?? 0),
+            autoHiveNectar: Number(data.autoHiveNectar ?? 0),
+            autoFlowerPollen: Number(data.autoFlowerPollen ?? 0),
+            autoFlowerNectar: Number(data.autoFlowerNectar ?? 0),
+            teleopHivePollen: Number(data.teleopHivePollen ?? 0),
+            teleopHiveNectar: Number(data.teleopHiveNectar ?? 0),
+            flowerOwner: clampFlowerOwner(data.flowerOwner ?? data.flowerOwnership),
+            flowerPollen: Number(data.flowerPollen ?? 0),
+            flowerNectar: Number(data.flowerNectar ?? 0),
+            bottomNectar: Boolean(data.bottomNectar),
+            gardenElements: Number(data.gardenElements ?? 0),
+            gardenDescore: Boolean(data.gardenDescore),
+            teleopPark: Boolean(data.teleopPark),
+          };
 
     const matchNumber = Number(data.match) || 0;
     const teamNumber = Number(data.team) || 0;
@@ -81,10 +96,19 @@ export async function POST(request: Request) {
     const majorFouls = Number(data.majorFouls ?? 0);
     const cardStatus = String(data.cardStatus || 'Ninguna');
     const driverRating = Number(data.driverRating ?? data.driverSkill ?? 3);
-    const autoPts = Number(data.autoScore ?? 0);
-    const teleopPts = Number(data.teleScore ?? 0);
+    const autoPts =
+      program === 'FRC'
+        ? Number(data.allianceAutoScore ?? data.autoScore ?? 0)
+        : Number(data.autoScore ?? 0);
+    const teleopPts =
+      program === 'FRC'
+        ? Number(data.allianceTeleScore ?? data.teleScore ?? 0)
+        : Number(data.teleScore ?? 0);
     const foulPts = Number(data.foulsScore ?? 0);
-    const netPts = Number(data.netScore ?? 0);
+    const netPts =
+      program === 'FRC'
+        ? Number(data.netScore ?? autoPts + teleopPts)
+        : Number(data.netScore ?? 0);
     const metricsJson = JSON.stringify(metrics);
 
     const rows = await sql`

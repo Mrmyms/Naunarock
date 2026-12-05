@@ -1,9 +1,10 @@
 import { normalizeEventCode } from '@/lib/events';
+import { normalizeProgramType, ProgramType } from '@/lib/games';
 
 export type ScheduleTeam = {
   teamNumber: number;
   alliance: 'Red' | 'Blue';
-  station: 'One' | 'Two';
+  station: 'One' | 'Two' | 'Three';
 };
 
 export type ScheduleMatch = {
@@ -13,11 +14,19 @@ export type ScheduleMatch = {
   teams: ScheduleTeam[];
 };
 
-export type StationLock = 'none' | 'Blue-One' | 'Blue-Two' | 'Red-One' | 'Red-Two';
+export type StationLock =
+  | 'none'
+  | 'Blue-One'
+  | 'Blue-Two'
+  | 'Blue-Three'
+  | 'Red-One'
+  | 'Red-Two'
+  | 'Red-Three';
 
 export interface SavedEventSession {
   code: string;
   name: string;
+  program?: ProgramType;
   season: number;
   isManual?: boolean;
   matches: ScheduleMatch[];
@@ -57,7 +66,15 @@ function sanitizeSession(raw: any): SavedEventSession | null {
   const code = normalizeEventCode(raw.code);
   if (!code) return null;
 
-  const validStations: StationLock[] = ['none', 'Blue-One', 'Blue-Two', 'Red-One', 'Red-Two'];
+  const validStations: StationLock[] = [
+    'none',
+    'Blue-One',
+    'Blue-Two',
+    'Blue-Three',
+    'Red-One',
+    'Red-Two',
+    'Red-Three',
+  ];
   const lockedStation: StationLock = validStations.includes(raw.lockedStation) ? raw.lockedStation : 'none';
   const lastMatchNum = Number.isFinite(Number(raw.lastMatchNum)) && Number(raw.lastMatchNum) >= 1
     ? Math.floor(Number(raw.lastMatchNum))
@@ -66,6 +83,7 @@ function sanitizeSession(raw: any): SavedEventSession | null {
   return {
     code,
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : code,
+    program: raw.program ? normalizeProgramType(raw.program) : 'FTC',
     season: Number.isFinite(Number(raw.season)) ? Number(raw.season) : 2026,
     isManual: Boolean(raw.isManual),
     matches: Array.isArray(raw.matches) ? raw.matches : [],
@@ -152,7 +170,12 @@ export function upsertEventSession(
 
 export function updateEventSessionFields(
   code: string,
-  patch: Partial<Pick<SavedEventSession, 'name' | 'season' | 'matches' | 'lockedStation' | 'lastMatchNum' | 'isManual'>>
+  patch: Partial<
+    Pick<
+      SavedEventSession,
+      'name' | 'program' | 'season' | 'matches' | 'lockedStation' | 'lastMatchNum' | 'isManual'
+    >
+  >
 ): EventStoreState {
   const current = readEventStore();
   const targetCode = normalizeEventCode(code);

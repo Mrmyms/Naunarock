@@ -20,6 +20,38 @@ function mapDbRowToMatch(row: Record<string, any>) {
     string,
     any
   >;
+  const program = String(row.program ?? 'FTC').toUpperCase();
+
+  if (program === 'FRC') {
+    return {
+      id: Number(row.id),
+      _eventCode: String(row.event_code ?? ''),
+      program: 'FRC',
+      season: Number(row.season ?? 2026),
+      Timestamp: String(row.captured_at || row.created_at || ''),
+      MATCH: Number(row.match_number ?? 0),
+      EQUIPO: Number(row.team_number ?? 0),
+      ALIANZA: String(row.alliance ?? 'AZUL'),
+      SCOUT: String(row.scouter ?? ''),
+      CORREO: String(m.scouterEmail ?? ''),
+      'POSICIÓN INICIAL': String(row.start_pos ?? 'Sin pos.'),
+      'AUTO MOVE': m.autoMove ? 'SI' : 'NO',
+      'CRUZA MEDIA CANCHA': m.crossMidfield ? 'SI' : 'NO',
+      'AUTO NVL1': m.autoNvl1 ? 'SI' : 'NO',
+      GLOTON: m.gloton ? 'SI' : 'NO',
+      SHOOTER: m.shooter ? 'SI' : 'NO',
+      ENDGAME: String(m.endgameLevel ?? 'NONE'),
+      HUMAN: Number(m.humanFuel ?? 0),
+      'AUTO SCORE TOTAL': Number(m.allianceAutoScore ?? row.auto_pts ?? 0),
+      'TELE SCORE TOTAL': Number(m.allianceTeleScore ?? row.teleop_pts ?? 0),
+      NOTAS: String(row.notes ?? ''),
+      'Auto Pts': Number(row.auto_pts ?? 0),
+      'TeleOp Pts': Number(row.teleop_pts ?? 0),
+      'Faltas Pts': Number(row.foul_pts ?? 0),
+      'Puntos Netos': Number(row.net_pts ?? 0),
+      metrics: m,
+    };
+  }
 
   return {
     id: Number(row.id),

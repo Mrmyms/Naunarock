@@ -7,7 +7,9 @@ import BiobuzzFieldSelector, {
 } from '@/components/BiobuzzFieldSelector';
 import NautilusNavMenu from '@/components/NautilusNavMenu';
 import EventManagerModal from '@/components/EventManagerModal';
+import FrcRebuiltScoutForm from '@/components/FrcRebuiltScoutForm';
 import { AvailableSheetEvent, formatEventDisplayName } from '@/lib/events';
+import { ProgramType, readStoredProgram, writeStoredProgram } from '@/lib/games';
 import {
   SavedEventSession,
   StationLock,
@@ -145,6 +147,9 @@ function ToggleRow({
 }
 
 export default function MatchScoutingPage() {
+  // Programa / Juego activo
+  const [program, setProgram] = useState<ProgramType>('FTC');
+
   // Metadatos
   const [alliance, setAlliance] = useState<'blue' | 'red'>('blue');
   const [match, setMatch] = useState(1);
@@ -285,6 +290,7 @@ export default function MatchScoutingPage() {
 
   // Cargar eventos, scouter y cola offline guardados en localStorage al iniciar
   useEffect(() => {
+    setProgram(readStoredProgram());
     try {
       let store = readEventStore();
       const urlCode = readEventCodeFromUrl();
@@ -682,53 +688,102 @@ export default function MatchScoutingPage() {
             </span>
           </button>
 
-          {saveState === 'saved' || saveState === 'queued' ? (
-            <div
-              className="mono-tabular save-success-pulse"
-              role="status"
-              aria-live="polite"
-              style={{
-                background: saveState === 'queued' ? '#451F66' : '#EDB824',
-                border: '1px solid #EDB824',
-                color: saveState === 'queued' ? '#EDB824' : '#010124',
-                borderRadius: '4px',
-                padding: '6px 8px',
-                fontSize: '10px',
-                fontWeight: 900,
-                whiteSpace: 'nowrap',
-                letterSpacing: '0.2px',
-              }}
-            >
-              {saveState === 'queued' ? 'EN COLA ✓' : 'GUARDADO ✓'}
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={saveState === 'saving'}
-              className="header-action-icon"
-              style={{
-                width: '34px',
-                height: '34px',
-                borderColor: isFormComplete ? '#EDB824' : '#451F66',
-                background: isFormComplete ? '#451F66' : '#070733',
-                color: isFormComplete ? '#EDB824' : 'var(--nautilus-gray)',
-                opacity: saveState === 'saving' ? 0.6 : 1,
-              }}
-              title={isFormComplete ? 'Guardar y Sincronizar' : 'Completa todos los campos para guardar'}
-            >
-              {saveState === 'saving' ? (
-                <span className="mono-tabular" style={{ fontSize: '10px', fontWeight: 800 }}>...</span>
-              ) : (
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                  <polyline points="17 21 17 13 7 13 7 21" />
-                  <polyline points="7 3 7 8 15 8" />
-                </svg>
-              )}
-            </button>
+          {program === 'FTC' && (
+            saveState === 'saved' || saveState === 'queued' ? (
+              <div
+                className="mono-tabular save-success-pulse"
+                role="status"
+                aria-live="polite"
+                style={{
+                  background: saveState === 'queued' ? '#451F66' : '#EDB824',
+                  border: '1px solid #EDB824',
+                  color: saveState === 'queued' ? '#EDB824' : '#010124',
+                  borderRadius: '4px',
+                  padding: '6px 8px',
+                  fontSize: '10px',
+                  fontWeight: 900,
+                  whiteSpace: 'nowrap',
+                  letterSpacing: '0.2px',
+                }}
+              >
+                {saveState === 'queued' ? 'EN COLA ✓' : 'GUARDADO ✓'}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={saveState === 'saving'}
+                className="header-action-icon"
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderColor: isFormComplete ? '#EDB824' : '#451F66',
+                  background: isFormComplete ? '#451F66' : '#070733',
+                  color: isFormComplete ? '#EDB824' : 'var(--nautilus-gray)',
+                  opacity: saveState === 'saving' ? 0.6 : 1,
+                }}
+                title={isFormComplete ? 'Guardar y Sincronizar' : 'Completa todos los campos para guardar'}
+              >
+                {saveState === 'saving' ? (
+                  <span className="mono-tabular" style={{ fontSize: '10px', fontWeight: 800 }}>...</span>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                    <polyline points="17 21 17 13 7 13 7 21" />
+                    <polyline points="7 3 7 8 15 8" />
+                  </svg>
+                )}
+              </button>
+            )
           )}
         </div>
+      </div>
+
+      {/* Selector de Programa / Juego */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '6px',
+          marginBottom: '12px',
+          background: '#050524',
+          border: '1px solid #451F66',
+          borderRadius: '4px',
+          padding: '4px',
+        }}
+      >
+        {(
+          [
+            { id: 'FTC', label: 'FTC • BIOBUZZ' },
+            { id: 'FRC', label: 'FRC • REBUILT' },
+          ] as const
+        ).map((item) => {
+          const active = program === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setProgram(item.id);
+                writeStoredProgram(item.id);
+              }}
+              className="mono-tabular"
+              style={{
+                padding: '7px 8px',
+                borderRadius: '3px',
+                border: active ? '1px solid #EDB824' : '1px solid transparent',
+                background: active ? '#451F66' : 'transparent',
+                color: active ? '#EDB824' : 'var(--nautilus-gray)',
+                fontSize: '11px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                letterSpacing: '0.4px',
+              }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Barra rápida multi-evento / indicador de hoja destino */}
@@ -821,6 +876,32 @@ export default function MatchScoutingPage() {
         </div>
       ) : null}
 
+      {program === 'FRC' ? (
+        <FrcRebuiltScoutForm
+          activeEventCode={activeEventCode}
+          activeEventName={activeEvent?.name}
+          scheduleMatches={scheduleMatches}
+          match={match}
+          setMatch={setMatch}
+          team={team}
+          setTeam={setTeam}
+          alliance={alliance}
+          setAlliance={setAlliance}
+          scouter={scouter}
+          setScouter={setScouter}
+          onQueuedChange={() => setQueuedMatches(readScoutQueue())}
+          onSavedSuccess={(nextMatch) => {
+            if (activeEventCode) {
+              const nextStore = updateEventSessionFields(activeEventCode, {
+                lastMatchNum: nextMatch,
+              });
+              setSavedEvents(nextStore.events);
+            }
+          }}
+          showToast={showToast}
+        />
+      ) : (
+        <>
       {/* Alianza & Match Info */}
       <div className="action-dock" style={{ gap: '8px', padding: '0 0 14px 0' }}>
         <button
@@ -1686,6 +1767,8 @@ export default function MatchScoutingPage() {
           <span>Endgame</span>
         </button>
       </nav>
+        </>
+      )}
     </>
   );
 }
