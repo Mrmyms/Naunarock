@@ -1501,6 +1501,51 @@ export default function MatchScoutingPage() {
         )}
       </div>
 
+      {/* Barra inferior de fases del Match: Autónomo / TeleOp / Endgame */}
+      <nav className="bottom-nav" aria-label="Fases del Match">
+        <button
+          type="button"
+          onClick={() => setCurrentTab('auto')}
+          className={`nav-link ${currentTab === 'auto' ? 'active' : ''}`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="3" />
+            <circle cx="9" cy="10" r="1" fill="currentColor" />
+            <circle cx="15" cy="10" r="1" fill="currentColor" />
+            <path d="M9 15h6" />
+          </svg>
+          <span>Autónomo</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCurrentTab('teleop')}
+          className={`nav-link ${currentTab === 'teleop' ? 'active' : ''}`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="6" width="20" height="12" rx="3" />
+            <path d="M6 12h4m-2-2v4" />
+            <circle cx="17" cy="10" r="1" fill="currentColor" />
+            <circle cx="15" cy="14" r="1" fill="currentColor" />
+          </svg>
+          <span>TeleOp</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCurrentTab('endgame')}
+          className={`nav-link ${currentTab === 'endgame' ? 'active' : ''}`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+            <line x1="4" y1="22" x2="4" y2="15" />
+          </svg>
+          <span>Endgame</span>
+        </button>
+      </nav>
+        </>
+      )}
+
       <EventManagerModal
         open={showEventModal}
         onClose={() => setShowEventModal(false)}
@@ -1684,51 +1729,6 @@ export default function MatchScoutingPage() {
             )}
           </div>
         </div>
-      )}
-
-      {/* Barra inferior de fases del Match: Autónomo / TeleOp / Endgame */}
-      <nav className="bottom-nav" aria-label="Fases del Match">
-        <button
-          type="button"
-          onClick={() => setCurrentTab('auto')}
-          className={`nav-link ${currentTab === 'auto' ? 'active' : ''}`}
-        >
-          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="4" y="4" width="16" height="16" rx="3" />
-            <circle cx="9" cy="10" r="1" fill="currentColor" />
-            <circle cx="15" cy="10" r="1" fill="currentColor" />
-            <path d="M9 15h6" />
-          </svg>
-          <span>Autónomo</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setCurrentTab('teleop')}
-          className={`nav-link ${currentTab === 'teleop' ? 'active' : ''}`}
-        >
-          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="2" y="6" width="20" height="12" rx="3" />
-            <path d="M6 12h4m-2-2v4" />
-            <circle cx="17" cy="10" r="1" fill="currentColor" />
-            <circle cx="15" cy="14" r="1" fill="currentColor" />
-          </svg>
-          <span>TeleOp</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setCurrentTab('endgame')}
-          className={`nav-link ${currentTab === 'endgame' ? 'active' : ''}`}
-        >
-          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-            <line x1="4" y1="22" x2="4" y2="15" />
-          </svg>
-          <span>Endgame</span>
-        </button>
-      </nav>
-        </>
       )}
     </>
   );

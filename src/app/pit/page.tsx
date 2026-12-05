@@ -1511,6 +1511,8 @@ export default function PitScoutingPage() {
           )}
         </div>
       )}
+        </>
+      )}
 
       {/* Modal de gestión multi-evento */}
       <EventManagerModal
@@ -1576,8 +1578,6 @@ export default function PitScoutingPage() {
             }}
           />
         </div>
-      )}
-        </>
       )}
     </>
   );
