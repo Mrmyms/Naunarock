@@ -9,7 +9,7 @@ import NautilusNavMenu from '@/components/NautilusNavMenu';
 import EventManagerModal from '@/components/EventManagerModal';
 import FrcRebuiltScoutForm from '@/components/FrcRebuiltScoutForm';
 import { AvailableSheetEvent, formatEventDisplayName } from '@/lib/events';
-import { ProgramType, readStoredProgram, writeStoredProgram } from '@/lib/games';
+import { PROGRAM_CHANGE_EVENT, ProgramType, readStoredProgram } from '@/lib/games';
 import {
   SavedEventSession,
   StationLock,
@@ -291,6 +291,13 @@ export default function MatchScoutingPage() {
   // Cargar eventos, scouter y cola offline guardados en localStorage al iniciar
   useEffect(() => {
     setProgram(readStoredProgram());
+    const handleProgramChange = (e: Event) => {
+      const next = (e as CustomEvent<ProgramType>).detail;
+      if (next === 'FTC' || next === 'FRC') {
+        setProgram(next);
+      }
+    };
+    window.addEventListener(PROGRAM_CHANGE_EVENT, handleProgramChange);
     try {
       let store = readEventStore();
       const urlCode = readEventCodeFromUrl();
@@ -356,6 +363,7 @@ export default function MatchScoutingPage() {
     window.addEventListener('offline', onOffline);
 
     return () => {
+      window.removeEventListener(PROGRAM_CHANGE_EVENT, handleProgramChange);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       if (savedResetTimerRef.current) clearTimeout(savedResetTimerRef.current);
@@ -737,53 +745,6 @@ export default function MatchScoutingPage() {
             )
           )}
         </div>
-      </div>
-
-      {/* Selector de Programa / Juego */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: '6px',
-          marginBottom: '12px',
-          background: '#050524',
-          border: '1px solid #451F66',
-          borderRadius: '4px',
-          padding: '4px',
-        }}
-      >
-        {(
-          [
-            { id: 'FTC', label: 'FTC • BIOBUZZ' },
-            { id: 'FRC', label: 'FRC • REBUILT' },
-          ] as const
-        ).map((item) => {
-          const active = program === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setProgram(item.id);
-                writeStoredProgram(item.id);
-              }}
-              className="mono-tabular"
-              style={{
-                padding: '7px 8px',
-                borderRadius: '3px',
-                border: active ? '1px solid #EDB824' : '1px solid transparent',
-                background: active ? '#451F66' : 'transparent',
-                color: active ? '#EDB824' : 'var(--nautilus-gray)',
-                fontSize: '11px',
-                fontWeight: 800,
-                cursor: 'pointer',
-                letterSpacing: '0.4px',
-              }}
-            >
-              {item.label}
-            </button>
-          );
-        })}
       </div>
 
       {/* Barra rápida multi-evento / indicador de hoja destino */}

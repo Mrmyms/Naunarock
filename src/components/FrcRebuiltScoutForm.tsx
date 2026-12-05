@@ -5,7 +5,6 @@ import { ScheduleMatch } from '@/lib/eventStore';
 import { enqueueScoutPayload } from '@/lib/offlineQueue';
 
 const SCOUTER_STORAGE_KEY = 'nautilus_4010_scouter_v1';
-const SCOUTER_EMAIL_STORAGE_KEY = 'nautilus_4010_scouter_email_v1';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'queued' | 'error';
 type EndgameLevel = 'NVL3' | 'NVL2' | 'NVL1' | 'NONE';
@@ -112,7 +111,6 @@ export default function FrcRebuiltScoutForm({
   onSavedSuccess,
   showToast,
 }: FrcRebuiltScoutFormProps) {
-  const [scouterEmail, setScouterEmail] = useState('');
   const [startPos, setStartPos] = useState<'A' | 'B' | 'C' | ''>('');
   const [autoMove, setAutoMove] = useState<boolean | null>(null);
   const [crossMidfield, setCrossMidfield] = useState<boolean | null>(null);
@@ -130,12 +128,6 @@ export default function FrcRebuiltScoutForm({
   const savedResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    try {
-      const savedEmail = localStorage.getItem(SCOUTER_EMAIL_STORAGE_KEY);
-      if (savedEmail) setScouterEmail(savedEmail);
-    } catch {
-      // ignore
-    }
     return () => {
       if (savedResetTimerRef.current) clearTimeout(savedResetTimerRef.current);
     };
@@ -152,9 +144,6 @@ export default function FrcRebuiltScoutForm({
 
   const missingItems = useMemo(() => {
     const items: { key: string; label: string }[] = [];
-    if (!scouterEmail.trim() || !scouterEmail.includes('@')) {
-      items.push({ key: 'scouterEmail', label: 'Correo electrónico válido' });
-    }
     if (!scouter.trim()) items.push({ key: 'scouter', label: '¿Quién captura?' });
     if (!team || team < 1) items.push({ key: 'team', label: 'Equipo (solo número)' });
     if (!match || match < 1) items.push({ key: 'match', label: 'Match #' });
@@ -169,7 +158,6 @@ export default function FrcRebuiltScoutForm({
     if (parsedTeleScore === null) items.push({ key: 'teleScoreTotal', label: 'TELE SCORE TOTAL' });
     return items;
   }, [
-    scouterEmail,
     scouter,
     team,
     match,
@@ -210,7 +198,6 @@ export default function FrcRebuiltScoutForm({
 
     try {
       localStorage.setItem(SCOUTER_STORAGE_KEY, scouter.trim());
-      localStorage.setItem(SCOUTER_EMAIL_STORAGE_KEY, scouterEmail.trim());
     } catch {
       // ignore
     }
@@ -228,7 +215,6 @@ export default function FrcRebuiltScoutForm({
       team,
       alliance: alliance === 'red' ? 'ROJO' : 'AZUL',
       scouter: scouter.trim(),
-      scouterEmail: scouterEmail.trim(),
       startPos,
       autoMove: Boolean(autoMove),
       crossMidfield: Boolean(crossMidfield),
@@ -485,26 +471,6 @@ export default function FrcRebuiltScoutForm({
         <div style={{ fontSize: '11px', fontWeight: 800, color: '#EDB824', letterSpacing: '0.6px' }}>
           TIME STONE FRC 2026 • REBUILT
         </div>
-
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span className="item-main-text" style={{ fontSize: '12px' }}>Correo electrónico *</span>
-          <input
-            type="email"
-            value={scouterEmail}
-            onChange={(e) => setScouterEmail(e.target.value)}
-            placeholder="nombre@nautilus4010.com"
-            style={{
-              width: '100%',
-              background: '#0B0B3B',
-              border: '1px solid #451F66',
-              borderRadius: '4px',
-              padding: '9px 10px',
-              color: '#FFFFFF',
-              fontSize: '13px',
-              outline: 'none',
-            }}
-          />
-        </label>
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <span className="item-main-text" style={{ fontSize: '12px' }}>¿Quién captura? *</span>

@@ -3,6 +3,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import {
+  PROGRAM_CHANGE_EVENT,
+  ProgramType,
+  readStoredProgram,
+  writeStoredProgram,
+} from '@/lib/games';
 
 const NAV_ITEMS = [
   {
@@ -44,8 +50,21 @@ const NAV_ITEMS = [
 
 export default function NautilusNavMenu() {
   const [open, setOpen] = useState(false);
+  const [program, setProgram] = useState<ProgramType>('FTC');
   const pathname = usePathname();
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setProgram(readStoredProgram());
+    const handleProgramChange = (e: Event) => {
+      const next = (e as CustomEvent<ProgramType>).detail;
+      if (next === 'FTC' || next === 'FRC') {
+        setProgram(next);
+      }
+    };
+    window.addEventListener(PROGRAM_CHANGE_EVENT, handleProgramChange);
+    return () => window.removeEventListener(PROGRAM_CHANGE_EVENT, handleProgramChange);
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -165,6 +184,67 @@ export default function NautilusNavMenu() {
               </Link>
             );
           })}
+
+          <div
+            style={{
+              borderTop: '1px solid #451F66',
+              marginTop: '4px',
+              paddingTop: '8px',
+              paddingLeft: '4px',
+              paddingRight: '4px',
+              paddingBottom: '2px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+            }}
+          >
+            <span
+              className="mono-tabular"
+              style={{
+                fontSize: '9px',
+                fontWeight: 800,
+                color: 'var(--nautilus-gray)',
+                letterSpacing: '0.6px',
+                paddingLeft: '4px',
+              }}
+            >
+              PROGRAMA ACTIVO
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+              {(
+                [
+                  { id: 'FTC', label: 'FTC' },
+                  { id: 'FRC', label: 'FRC' },
+                ] as const
+              ).map((item) => {
+                const active = program === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setProgram(item.id);
+                      writeStoredProgram(item.id);
+                      setOpen(false);
+                    }}
+                    className="mono-tabular"
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: '4px',
+                      border: active ? '1px solid #EDB824' : '1px solid #451F66',
+                      background: active ? '#451F66' : '#050524',
+                      color: active ? '#EDB824' : 'var(--nautilus-gray)',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>

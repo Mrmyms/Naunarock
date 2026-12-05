@@ -66,10 +66,13 @@ export function readStoredProgram(): ProgramType {
   }
 }
 
+export const PROGRAM_CHANGE_EVENT = 'nautilus-program-change';
+
 export function writeStoredProgram(program: ProgramType): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(PROGRAM_STORAGE_KEY, program);
+    window.dispatchEvent(new CustomEvent<ProgramType>(PROGRAM_CHANGE_EVENT, { detail: program }));
   } catch {
     // ignore storage errors
   }
