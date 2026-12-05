@@ -276,9 +276,9 @@ export default function MatchScoutingPage() {
     }
   };
 
-  const fetchAvailableSheetEvents = async () => {
+  const fetchAvailableSheetEvents = async (targetProgram: ProgramType = program) => {
     try {
-      const res = await fetch('/api/data?listOnly=1');
+      const res = await fetch(`/api/data?listOnly=1&program=${targetProgram}`);
       const json = await res.json();
       if (res.ok && json.success && Array.isArray(json.availableEvents)) {
         setAvailableSheetEvents(json.availableEvents);
@@ -373,9 +373,9 @@ export default function MatchScoutingPage() {
   // Refrescar eventos existentes en Sheets al abrir el modal
   useEffect(() => {
     if (showEventModal && isOnline) {
-      void fetchAvailableSheetEvents();
+      void fetchAvailableSheetEvents(program);
     }
-  }, [showEventModal, isOnline]);
+  }, [showEventModal, isOnline, program]);
 
   // Persistir número de match por evento activo
   useEffect(() => {
@@ -1549,6 +1549,7 @@ export default function MatchScoutingPage() {
       <EventManagerModal
         open={showEventModal}
         onClose={() => setShowEventModal(false)}
+        program={program}
         savedEvents={savedEvents}
         activeEventCode={activeEventCode}
         showStationLock={true}

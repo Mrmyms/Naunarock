@@ -1518,6 +1518,7 @@ export default function PitScoutingPage() {
       <EventManagerModal
         open={showEventModal}
         onClose={() => setShowEventModal(false)}
+        program={program}
         savedEvents={savedEvents}
         activeEventCode={activeEventCode}
         showStationLock={false}

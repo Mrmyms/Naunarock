@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 const FTCSCOUT_GRAPHQL_URL = 'https://api.ftcscout.org/graphql';
+const TBA_BASE_URL = 'https://www.thebluealliance.com/api/v3';
 
 type FTCScoutEventSummary = {
   code: string;
@@ -8,6 +9,32 @@ type FTCScoutEventSummary = {
   regionCode: string;
   start: string;
 };
+
+async function fetchTbaJson(path: string, apiKey: string) {
+  const res = await fetch(`${TBA_BASE_URL}${path}`, {
+    headers: {
+      accept: 'application/json',
+      'X-TBA-Auth-Key': apiKey,
+    },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`Error HTTP ${res.status} al consultar The Blue Alliance`);
+  }
+  return res.json();
+}
+
+function parseTbaTeamNumber(teamKey: unknown): number {
+  const digits = String(teamKey ?? '').replace(/^frc/i, '').trim();
+  const n = parseInt(digits, 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function buildTbaEventKey(season: number, rawCode: string): string {
+  const clean = rawCode.trim().toLowerCase();
+  if (/^\d{4}[a-z0-9]+$/.test(clean)) return clean;
+  return `${season}${clean}`;
+}
 
 const SEARCH_EVENTS_QUERY = `
   query SearchEvents($season: Int!, $searchText: String, $region: RegionOption, $limit: Int) {
@@ -108,6 +135,115 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const action = searchParams.get('action') || 'matches';
     const season = parseInt(searchParams.get('season') || '2026', 10);
+    const program = (searchParams.get('program') || 'FTC').trim().toUpperCase() === 'FRC' ? 'FRC' : 'FTC';
+
+    if (program === 'FRC') {
+      const tbaKey = process.env.TBA_API_KEY?.trim() || '';
+      if (!tbaKey) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Falta TBA_API_KEY en el servidor para buscar en The Blue Alliance (usa evento manual mientras tanto).',
+          },
+          { status: 503 }
+        );
+      }
+
+      if (action === 'search') {
+        const q = searchParams.get('q')?.trim() || '';
+        const rawRegion = searchParams.get('region')?.trim().toUpperCase() || '';
+        const region = rawRegion && rawRegion !== 'ALL' ? rawRegion : '';
+        const qNorm = normalizeText(q);
+
+        const rawEvents: any[] = await fetchTbaJson(`/events/${season}/simple`, tbaKey);
+        const mapped: FTCScoutEventSummary[] = (Array.isArray(rawEvents) ? rawEvents : [])
+          .filter((ev) => {
+            if (!ev?.event_code) return false;
+            if (region === 'MX') {
+              const isMx =
+                normalizeText(String(ev.country || '')) === 'mexico' ||
+                String(ev.event_code || '').toLowerCase().startsWith('mx');
+              if (!isMx) return false;
+            }
+            if (!qNorm) return true;
+            const haystack = normalizeText(
+              `${ev.event_code} ${ev.key || ''} ${ev.name || ''} ${ev.city || ''} ${ev.state_prov || ''} ${ev.country || ''}`
+            );
+            return haystack.includes(qNorm);
+          })
+          .map((ev) => ({
+            code: String(ev.event_code).toUpperCase(),
+            name: String(ev.name || ev.event_code),
+            regionCode:
+              normalizeText(String(ev.country || '')) === 'mexico'
+                ? 'MX'
+                : String(ev.state_prov || ev.country || ''),
+            start: String(ev.start_date || ''),
+          }))
+          .sort((a, b) => a.start.localeCompare(b.start))
+          .slice(0, 60);
+
+        return NextResponse.json({
+          success: true,
+          events: mapped,
+        });
+      }
+
+      const code = searchParams.get('code')?.trim().toUpperCase();
+      if (!code) {
+        return NextResponse.json(
+          { success: false, error: 'Se requiere el código del evento (code)' },
+          { status: 400 }
+        );
+      }
+
+      const eventKey = buildTbaEventKey(season, code);
+      const [eventInfo, rawMatches] = await Promise.all([
+        fetchTbaJson(`/event/${encodeURIComponent(eventKey)}/simple`, tbaKey),
+        fetchTbaJson(`/event/${encodeURIComponent(eventKey)}/matches/simple`, tbaKey),
+      ]);
+
+      const stations = ['One', 'Two', 'Three'] as const;
+      const qualMatches = (Array.isArray(rawMatches) ? rawMatches : [])
+        .filter((m: any) => m?.comp_level === 'qm')
+        .sort((a: any, b: any) => Number(a.match_number || 0) - Number(b.match_number || 0));
+
+      const matches = qualMatches.map((m: any, idx: number) => {
+        const blueKeys: string[] = m?.alliances?.blue?.team_keys || [];
+        const redKeys: string[] = m?.alliances?.red?.team_keys || [];
+        const teams = [
+          ...blueKeys.slice(0, 3).map((k, i) => ({
+            teamNumber: parseTbaTeamNumber(k),
+            alliance: 'Blue' as const,
+            station: stations[i],
+          })),
+          ...redKeys.slice(0, 3).map((k, i) => ({
+            teamNumber: parseTbaTeamNumber(k),
+            alliance: 'Red' as const,
+            station: stations[i],
+          })),
+        ].filter((t) => t.teamNumber > 0);
+
+        return {
+          id: idx + 1,
+          matchNum: Number(m.match_number || idx + 1),
+          tournamentLevel: 'Quals',
+          teams,
+        };
+      });
+
+      return NextResponse.json({
+        success: true,
+        event: {
+          code: String(eventInfo?.event_code || code).toUpperCase(),
+          name: String(eventInfo?.name || code),
+          season: Number(eventInfo?.year || season),
+          regionCode: String(eventInfo?.country || ''),
+          start: String(eventInfo?.start_date || ''),
+        },
+        matches,
+      });
+    }
 
     if (action === 'search') {
       const q = searchParams.get('q')?.trim() || '';

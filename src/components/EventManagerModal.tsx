@@ -3,10 +3,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AvailableSheetEvent, normalizeEventCode } from '@/lib/events';
 import { SavedEventSession, ScheduleMatch, StationLock } from '@/lib/eventStore';
+import { ProgramType } from '@/lib/games';
 
 interface EventManagerModalProps {
   open: boolean;
   onClose: () => void;
+  program?: ProgramType;
   savedEvents: SavedEventSession[];
   activeEventCode: string;
   showStationLock?: boolean;
@@ -37,6 +39,7 @@ function normalizeSearchText(str: string): string {
 export default function EventManagerModal({
   open,
   onClose,
+  program = 'FTC',
   savedEvents,
   activeEventCode,
   showStationLock = false,
@@ -83,6 +86,7 @@ export default function EventManagerModal({
     try {
       const params = new URLSearchParams({
         action: 'search',
+        program,
         season: String(targetSeason),
         region: targetRegion,
       });
@@ -120,7 +124,7 @@ export default function EventManagerModal({
       setSearchError(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, searchSeason, searchRegion]);
+  }, [open, searchSeason, searchRegion, program]);
 
   // Filtrado instantáneo en cliente cuando está en modo México
   const visibleResults = useMemo(() => {
@@ -153,7 +157,7 @@ export default function EventManagerModal({
     setLoadingEvent(true);
     try {
       const res = await fetch(
-        `/api/event?season=${searchSeason}&code=${encodeURIComponent(cleanCode)}`
+        `/api/event?program=${program}&season=${searchSeason}&code=${encodeURIComponent(cleanCode)}`
       );
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -167,6 +171,7 @@ export default function EventManagerModal({
       const session: SavedEventSession = {
         code,
         name: json.event.name || code,
+        program,
         season: Number(json.event.season) || searchSeason,
         isManual: false,
         matches: loadedMatches,
@@ -203,6 +208,7 @@ export default function EventManagerModal({
     const session: SavedEventSession = {
       code: cleanCode,
       name: displayName?.trim() || `Evento ${cleanCode}`,
+      program,
       season: searchSeason,
       isManual: true,
       matches: [],
@@ -444,24 +450,42 @@ export default function EventManagerModal({
             <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--nautilus-gray)', textTransform: 'uppercase' }}>
               Estación fija en {activeEventCode} (opcional)
             </span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: program === 'FRC' ? 'repeat(4, 1fr)' : 'repeat(5, 1fr)',
+                gap: '6px',
+              }}
+            >
               {(
-                [
-                  { id: 'none', label: 'Libre' },
-                  { id: 'Blue-One', label: 'Azul 1' },
-                  { id: 'Blue-Two', label: 'Azul 2' },
-                  { id: 'Red-One', label: 'Rojo 1' },
-                  { id: 'Red-Two', label: 'Rojo 2' },
-                ] as { id: StationLock; label: string }[]
-              ).map((st) => (
+                program === 'FRC'
+                  ? [
+                      { id: 'none', label: 'Libre' },
+                      { id: 'Blue-One', label: 'Azul 1' },
+                      { id: 'Blue-Two', label: 'Azul 2' },
+                      { id: 'Blue-Three', label: 'Azul 3' },
+                      { id: 'Red-One', label: 'Rojo 1' },
+                      { id: 'Red-Two', label: 'Rojo 2' },
+                      { id: 'Red-Three', label: 'Rojo 3' },
+                    ]
+                  : [
+                      { id: 'none', label: 'Libre' },
+                      { id: 'Blue-One', label: 'Azul 1' },
+                      { id: 'Blue-Two', label: 'Azul 2' },
+                      { id: 'Red-One', label: 'Rojo 1' },
+                      { id: 'Red-Two', label: 'Rojo 2' },
+                    ]
+              ).map((st) => {
+                const stationId = st.id as StationLock;
+                return (
                 <button
-                  key={st.id}
+                  key={stationId}
                   type="button"
-                  onClick={() => onStationChange(st.id)}
+                  onClick={() => onStationChange(stationId)}
                   style={{
                     background: '#070733',
-                    border: lockedStation === st.id ? '2px solid #EDB824' : '1px solid #451F66',
-                    color: lockedStation === st.id ? '#EDB824' : 'var(--nautilus-gray)',
+                    border: lockedStation === stationId ? '2px solid #EDB824' : '1px solid #451F66',
+                    color: lockedStation === stationId ? '#EDB824' : 'var(--nautilus-gray)',
                     borderRadius: '4px',
                     padding: '8px 4px',
                     fontSize: '10px',
@@ -471,7 +495,8 @@ export default function EventManagerModal({
                 >
                   {st.label}
                 </button>
-              ))}
+              );
+              })}
             </div>
           </div>
         )}
